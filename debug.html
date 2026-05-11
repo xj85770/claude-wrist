@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>claude-wrist — browser debugger</title>
+<style>
+  /* ─── Reset ─────────────────────────────────────────────────── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  /* ─── Design tokens (exact match with index.html) ───────────── */
+  :root {
+    --bg:          #0e0e0f;
+    --bg-raised:   #161618;
+    --bg-border:   #252528;
+    --text:        #e8e8ea;
+    --text-muted:  #888890;
+    --text-faint:  #555558;
+    --accent:      #d4a84b;
+    --accent-dim:  rgba(212,168,75,.12);
+    --accent-dim2: rgba(212,168,75,.06);
+    --ok:          #4bb87e;
+    --err:         #c0614a;
+    --mono:        "JetBrains Mono", "Fira Code", "Cascadia Code",
+                   ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --sans:        -apple-system, BlinkMacSystemFont, "Segoe UI",
+                   system-ui, sans-serif;
+    --max-w:       760px;
+  }
+
+  /* ─── Base ──────────────────────────────────────────────────── */
+  html { font-size: 16px; -webkit-text-size-adjust: 100%; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 1rem;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ─── Layout ─────────────────────────────────────────────────── */
+  .page {
+    max-width: var(--max-w);
+    margin: 0 auto;
+    padding: 0 1.5rem;
+  }
+
+  /* ─── Header ────────────────────────────────────────────────── */
+  .site-header {
+    border-bottom: 1px solid var(--bg-border);
+    padding: 1.1rem 0;
+  }
+
+  .site-header .page {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .wordmark {
+    font-family: var(--mono);
+    font-size: .82rem;
+    color: var(--text-muted);
+    letter-spacing: .03em;
+  }
+
+  .wordmark strong { color: var(--accent); font-weight: 600; }
+
+  .badge {
+    font-family: var(--mono);
+    font-size: .72rem;
+    color: var(--text-faint);
+    border: 1px solid var(--bg-border);
+    border-radius: 3px;
+    padding: .15em .55em;
+  }
+
+  /* ─── Main sections ──────────────────────────────────────────── */
+  main { padding: 2.5rem 0 4rem; }
+
+  .field-group {
+    margin-bottom: 1.5rem;
+  }
+
+  label {
+    display: block;
+    font-family: var(--mono);
+    font-size: .72rem;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--text-faint);
+    margin-bottom: .45rem;
+  }
+
+  input[type="text"],
+  input[type="password"],
+  textarea {
+    width: 100%;
+    background: var(--bg-raised);
+    border: 1px solid var(--bg-border);
+    border-radius: 4px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: .85rem;
+    line-height: 1.5;
+    padding: .6rem .8rem;
+    outline: none;
+    transition: border-color .15s;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  input[type="text"]:focus,
+  input[type="password"]:focus,
+  textarea:focus {
+    border-color: var(--accent);
+  }
+
+  textarea {
+    min-height: 90px;
+    resize: vertical;
+  }
+
+  /* ─── Token row ──────────────────────────────────────────────── */
+  .token-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: .6rem;
+    align-items: end;
+  }
+
+  /* ─── Checkbox row ───────────────────────────────────────────── */
+  .checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .checkbox-row input[type="checkbox"] {
+    width: 15px;
+    height: 15px;
+    accent-color: var(--accent);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .checkbox-row span {
+    font-family: var(--mono);
+    font-size: .82rem;
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+
+  /* ─── Buttons ────────────────────────────────────────────────── */
+  .btn {
+    font-family: var(--mono);
+    font-size: .82rem;
+    border-radius: 4px;
+    border: none;
+    cursor: pointer;
+    padding: .55rem 1.1rem;
+    transition: opacity .15s, background .15s;
+    white-space: nowrap;
+  }
+
+  .btn:active { opacity: .8; }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #0e0e0f;
+    font-weight: 600;
+  }
+
+  .btn-primary:hover { opacity: .88; }
+
+  .btn-primary:disabled {
+    opacity: .38;
+    cursor: not-allowed;
+  }
+
+  .btn-ghost {
+    background: var(--bg-raised);
+    color: var(--text-muted);
+    border: 1px solid var(--bg-border);
+  }
+
+  .btn-ghost:hover { color: var(--text); border-color: var(--text-faint); }
+
+  /* ─── Send row ───────────────────────────────────────────────── */
+  .send-row {
+    display: flex;
+    align-items: center;
+    gap: .8rem;
+    margin-bottom: 1.5rem;
+    flex-wrap: wrap;
+  }
+
+  /* ─── Status bar ────────────────────────────────────────────── */
+  .status-bar {
+    font-family: var(--mono);
+    font-size: .78rem;
+    color: var(--text-faint);
+    min-height: 1.2em;
+  }
+
+  .status-bar.loading { color: var(--accent); }
+  .status-bar.ok      { color: var(--ok); }
+  .status-bar.err     { color: var(--err); }
+
+  /* ─── Spinner (CSS, no animation on reduced-motion) ────────── */
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .spinner {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border: 1.5px solid var(--accent);
+    border-top-color: transparent;
+    border-radius: 50%;
+    animation: spin .7s linear infinite;
+    margin-right: .4em;
+    vertical-align: middle;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .spinner { animation: none; border-top-color: var(--accent); opacity: .5; }
+  }
+
+  /* ─── Result panel ───────────────────────────────────────────── */
+  .result-panel {
+    background: var(--bg-raised);
+    border: 1px solid var(--bg-border);
+    border-radius: 4px;
+    padding: 1rem 1rem;
+    margin-bottom: 1.5rem;
+    display: none;
+  }
+
+  .result-panel.visible { display: block; }
+
+  .result-meta {
+    display: flex;
+    gap: 1.2rem;
+    flex-wrap: wrap;
+    margin-bottom: .8rem;
+    padding-bottom: .7rem;
+    border-bottom: 1px solid var(--bg-border);
+  }
+
+  .result-meta-item {
+    font-family: var(--mono);
+    font-size: .75rem;
+    color: var(--text-faint);
+  }
+
+  .result-meta-item .val {
+    color: var(--text-muted);
+    margin-left: .3em;
+  }
+
+  .result-meta-item .val.ok  { color: var(--ok); }
+  .result-meta-item .val.err { color: var(--err); }
+
+  .result-body {
+    font-family: var(--mono);
+    font-size: .84rem;
+    color: var(--text);
+    white-space: pre-wrap;
+    word-break: break-word;
+    line-height: 1.65;
+  }
+
+  /* ─── Divider label ──────────────────────────────────────────── */
+  .section-label {
+    font-family: var(--mono);
+    font-size: .7rem;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--text-faint);
+    margin-bottom: 1rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--bg-border);
+  }
+
+  /* ─── History list ───────────────────────────────────────────── */
+  .history-list {
+    list-style: none;
+  }
+
+  .history-item {
+    border-bottom: 1px solid var(--bg-border);
+    padding: .9rem 0;
+  }
+
+  .history-item:last-child { border-bottom: none; }
+
+  .history-item-header {
+    display: flex;
+    align-items: baseline;
+    gap: .8rem;
+    margin-bottom: .35rem;
+    flex-wrap: wrap;
+  }
+
+  .history-ts {
+    font-family: var(--mono);
+    font-size: .72rem;
+    color: var(--text-faint);
+    flex-shrink: 0;
+  }
+
+  .history-prompt {
+    font-family: var(--mono);
+    font-size: .8rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  .history-duration {
+    font-family: var(--mono);
+    font-size: .72rem;
+    color: var(--text-faint);
+    margin-left: auto;
+    flex-shrink: 0;
+  }
+
+  .history-reply {
+    font-family: var(--mono);
+    font-size: .8rem;
+    color: var(--text);
+    white-space: pre-wrap;
+    word-break: break-word;
+    line-height: 1.6;
+    background: var(--accent-dim2);
+    border-left: 2px solid var(--accent);
+    padding: .5rem .7rem;
+    border-radius: 0 3px 3px 0;
+  }
+
+  .history-reply.err-reply {
+    color: var(--err);
+    border-left-color: var(--err);
+    background: rgba(192,97,74,.06);
+  }
+
+  .history-empty {
+    font-family: var(--mono);
+    font-size: .82rem;
+    color: var(--text-faint);
+    padding: .8rem 0;
+  }
+
+  /* ─── Security note ──────────────────────────────────────────── */
+  .security-note {
+    font-family: var(--mono);
+    font-size: .75rem;
+    color: var(--text-faint);
+    border: 1px solid var(--bg-border);
+    border-radius: 4px;
+    padding: .6rem .85rem;
+    line-height: 1.55;
+    margin-bottom: 1.5rem;
+  }
+
+  .security-note strong {
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+
+  /* ─── Footer ─────────────────────────────────────────────────── */
+  .site-footer {
+    border-top: 1px solid var(--bg-border);
+    padding: 1.75rem 0;
+  }
+
+  .site-footer .page {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1rem;
+  }
+
+  .footer-copy {
+    font-size: .8rem;
+    color: var(--text-faint);
+    font-family: var(--mono);
+  }
+
+  /* ─── Responsive ─────────────────────────────────────────────── */
+  @media (max-width: 600px) {
+    main { padding: 1.75rem 0 3rem; }
+    .token-row { grid-template-columns: 1fr; }
+    .history-duration { margin-left: 0; }
+  }
+
+  /* ─── Reduced motion ─────────────────────────────────────────── */
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ════════════════════════════════════════════════════════
+     Header
+════════════════════════════════════════════════════════ -->
+<header class="site-header">
+  <div class="page">
+    <span class="wordmark"><strong>claude-wrist</strong> <span style="color:var(--text-faint)">/ debug</span></span>
+    <span class="badge">local · dev tool</span>
+  </div>
+</header>
+
+<!-- ════════════════════════════════════════════════════════
+     Main
+════════════════════════════════════════════════════════ -->
+<main>
+<div class="page">
+
+  <!-- Security note -->
+  <div class="security-note" style="margin-top:1.5rem;">
+    <strong>Security:</strong> Token is held in <code style="color:var(--accent);background:var(--accent-dim);border-radius:3px;padding:.1em .3em;font-size:.9em">sessionStorage</code>
+    and cleared when this tab closes. Never paste your token into a debug UI you don't trust.
+  </div>
+
+  <!-- ── Token ── -->
+  <div class="field-group">
+    <label for="token-input">Bearer token</label>
+    <div class="token-row">
+      <input
+        type="password"
+        id="token-input"
+        placeholder="paste token from ~/.claude-wrist.env"
+        autocomplete="off"
+        spellcheck="false"
+      >
+      <button class="btn btn-ghost" id="toggle-token" type="button">show</button>
+    </div>
+  </div>
+
+  <!-- ── Prompt ── -->
+  <div class="field-group">
+    <label for="prompt-input">Prompt</label>
+    <textarea
+      id="prompt-input"
+      placeholder="what should I work on next?"
+      spellcheck="false"
+    ></textarea>
+  </div>
+
+  <!-- ── Options + send ── -->
+  <div class="checkbox-row">
+    <input type="checkbox" id="fresh-session" name="fresh-session">
+    <span id="fresh-label" for="fresh-session">Fresh session <code style="color:var(--accent);background:var(--accent-dim);border-radius:3px;padding:.1em .3em;font-size:.88em">new_session: true</code></span>
+  </div>
+
+  <div class="send-row">
+    <button class="btn btn-primary" id="send-btn" type="button">Send</button>
+    <div class="status-bar" id="status-bar" aria-live="polite"></div>
+  </div>
+
+  <!-- ── Result panel ── -->
+  <div class="result-panel" id="result-panel" aria-live="polite">
+    <div class="result-meta" id="result-meta"></div>
+    <div class="result-body" id="result-body"></div>
+  </div>
+
+  <!-- ── History ── -->
+  <div class="section-label" id="history-label">History — this session</div>
+  <ul class="history-list" id="history-list">
+    <li class="history-empty" id="history-empty">No requests yet.</li>
+  </ul>
+
+</div>
+</main>
+
+<!-- ════════════════════════════════════════════════════════
+     Footer
+════════════════════════════════════════════════════════ -->
+<footer class="site-footer">
+  <div class="page">
+    <span class="footer-copy">claude-wrist debug · 127.0.0.1:7861</span>
+  </div>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ── Constants ────────────────────────────────────────────── */
+  const ENDPOINT   = "http://127.0.0.1:7861/ask";
+  const MAX_HIST   = 20;
+  const SS_KEY     = "cw_debug_token";
+
+  /* ── State ────────────────────────────────────────────────── */
+  let history      = [];   /* in-memory only, never persisted */
+  let inflight     = false;
+
+  /* ── Element refs ─────────────────────────────────────────── */
+  const tokenInput    = document.getElementById("token-input");
+  const toggleBtn     = document.getElementById("toggle-token");
+  const promptInput   = document.getElementById("prompt-input");
+  const freshCheck    = document.getElementById("fresh-session");
+  const freshLabel    = document.getElementById("fresh-label");
+  const sendBtn       = document.getElementById("send-btn");
+  const statusBar     = document.getElementById("status-bar");
+  const resultPanel   = document.getElementById("result-panel");
+  const resultMeta    = document.getElementById("result-meta");
+  const resultBody    = document.getElementById("result-body");
+  const historyList   = document.getElementById("history-list");
+  const historyEmpty  = document.getElementById("history-empty");
+
+  /* ── Restore token from sessionStorage ───────────────────── */
+  const saved = sessionStorage.getItem(SS_KEY);
+  if (saved) tokenInput.value = saved;
+
+  tokenInput.addEventListener("input", () => {
+    const v = tokenInput.value.trim();
+    if (v) {
+      sessionStorage.setItem(SS_KEY, v);
+    } else {
+      sessionStorage.removeItem(SS_KEY);
+    }
+  });
+
+  /* ── Toggle token visibility ──────────────────────────────── */
+  toggleBtn.addEventListener("click", () => {
+    const hidden = tokenInput.type === "password";
+    tokenInput.type = hidden ? "text" : "password";
+    toggleBtn.textContent = hidden ? "hide" : "show";
+  });
+
+  /* ── Checkbox label click ─────────────────────────────────── */
+  freshLabel.addEventListener("click", () => {
+    freshCheck.checked = !freshCheck.checked;
+  });
+
+  /* ── Send on Cmd/Ctrl+Enter in textarea ───────────────────── */
+  promptInput.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+      e.preventDefault();
+      if (!inflight) send();
+    }
+  });
+
+  sendBtn.addEventListener("click", () => { if (!inflight) send(); });
+
+  /* ── Send ─────────────────────────────────────────────────── */
+  async function send() {
+    const token  = tokenInput.value.trim();
+    const prompt = promptInput.value.trim();
+
+    if (!token) {
+      setStatus("err", "Token required.");
+      tokenInput.focus();
+      return;
+    }
+    if (!prompt) {
+      setStatus("err", "Prompt is empty.");
+      promptInput.focus();
+      return;
+    }
+
+    inflight = true;
+    sendBtn.disabled = true;
+    setStatus("loading", '<span class="spinner"></span>waiting for server…');
+    hideResult();
+
+    const body = { prompt };
+    if (freshCheck.checked) body.new_session = true;
+
+    const t0 = performance.now();
+    let statusCode = null;
+    let replyText  = null;
+    let durationS  = null;
+    let errMsg     = null;
+
+    try {
+      const resp = await fetch(ENDPOINT, {
+        method:  "POST",
+        headers: {
+          "Content-Type":  "application/json",
+          "Authorization": "Bearer " + token,
+        },
+        body: JSON.stringify(body),
+      });
+
+      statusCode = resp.status;
+      const elapsed = (performance.now() - t0) / 1000;
+
+      let data;
+      try {
+        data = await resp.json();
+      } catch (_) {
+        data = null;
+      }
+
+      if (resp.ok && data && data.reply !== undefined) {
+        replyText = data.reply;
+        durationS = data.duration_s !== undefined
+          ? parseFloat(data.duration_s).toFixed(2)
+          : elapsed.toFixed(2);
+        setStatus("ok", "✓ " + durationS + " s  ·  HTTP " + statusCode);
+        showResult(statusCode, durationS, replyText, null);
+      } else {
+        errMsg = data
+          ? (data.detail || data.error || JSON.stringify(data))
+          : ("HTTP " + statusCode);
+        setStatus("err", "Error: " + errMsg);
+        showResult(statusCode, elapsed.toFixed(2), null, errMsg);
+      }
+    } catch (err) {
+      const elapsed = ((performance.now() - t0) / 1000).toFixed(2);
+      errMsg = err.message || String(err);
+      setStatus("err", "Network error: " + errMsg);
+      showResult(null, elapsed, null, errMsg);
+    }
+
+    /* push to in-memory history (cap at MAX_HIST) */
+    history.unshift({
+      ts:       new Date(),
+      prompt,
+      reply:    replyText,
+      err:      errMsg,
+      duration: durationS || null,
+      status:   statusCode,
+    });
+    if (history.length > MAX_HIST) history.length = MAX_HIST;
+    renderHistory();
+
+    inflight = false;
+    sendBtn.disabled = false;
+  }
+
+  /* ── Status bar ───────────────────────────────────────────── */
+  function setStatus(type, html) {
+    statusBar.className = "status-bar " + type;
+    statusBar.innerHTML = html;
+  }
+
+  /* ── Result panel ─────────────────────────────────────────── */
+  function hideResult() {
+    resultPanel.classList.remove("visible");
+    resultMeta.innerHTML  = "";
+    resultBody.textContent = "";
+  }
+
+  function showResult(code, duration, reply, err) {
+    resultPanel.classList.add("visible");
+
+    /* meta row */
+    const metaItems = [];
+    if (code !== null) {
+      const cls = code >= 200 && code < 300 ? "ok" : "err";
+      metaItems.push({ label: "status", val: code, cls });
+    }
+    if (duration !== null) {
+      metaItems.push({ label: "duration", val: duration + " s", cls: "" });
+    }
+    if (err) {
+      metaItems.push({ label: "error", val: truncate(err, 120), cls: "err" });
+    }
+
+    resultMeta.innerHTML = metaItems.map(m =>
+      '<span class="result-meta-item">' + m.label +
+      '<span class="val ' + m.cls + '">' + escHtml(String(m.val)) + '</span></span>'
+    ).join("");
+
+    /* body */
+    resultBody.textContent = reply !== null ? reply : (err || "");
+  }
+
+  /* ── History ──────────────────────────────────────────────── */
+  function renderHistory() {
+    if (history.length === 0) {
+      historyEmpty.style.display = "";
+      /* clear any existing items */
+      Array.from(historyList.querySelectorAll(".history-item"))
+        .forEach(el => el.remove());
+      return;
+    }
+
+    historyEmpty.style.display = "none";
+
+    /* rebuild whole list — simple, history is capped at 20 */
+    Array.from(historyList.querySelectorAll(".history-item"))
+      .forEach(el => el.remove());
+
+    history.forEach(function (item) {
+      const li = document.createElement("li");
+      li.className = "history-item";
+
+      const ts = formatTime(item.ts);
+      const promptSnip = truncate(item.prompt, 72);
+      const dur = item.duration ? item.duration + " s" : "—";
+      const isErr = !!item.err;
+      const bodyText = item.reply !== null ? item.reply : (item.err || "");
+
+      li.innerHTML =
+        '<div class="history-item-header">' +
+          '<span class="history-ts">' + escHtml(ts) + '</span>' +
+          '<span class="history-prompt">' + escHtml(promptSnip) + '</span>' +
+          '<span class="history-duration">' + escHtml(dur) + '</span>' +
+        '</div>' +
+        '<div class="history-reply' + (isErr ? " err-reply" : "") + '">' +
+          escHtml(truncate(bodyText, 400)) +
+        '</div>';
+
+      historyList.appendChild(li);
+    });
+  }
+
+  /* ── Helpers ──────────────────────────────────────────────── */
+  function escHtml(s) {
+    return String(s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function truncate(s, n) {
+    if (!s) return "";
+    s = String(s);
+    return s.length > n ? s.slice(0, n) + "…" : s;
+  }
+
+  function formatTime(d) {
+    const pad = n => String(n).padStart(2, "0");
+    return pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
+  }
+})();
+</script>
+
+</body>
+</html>
