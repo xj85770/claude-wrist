@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.kingme.claude-wrist</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/kingme/code/claude-wrist/.venv/bin/uvicorn</string>
+        <string>server:app</string>
+        <string>--host</string>
+        <string>0.0.0.0</string>
+        <string>--port</string>
+        <string>7861</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/Users/kingme/code/claude-wrist</string>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>/Users/kingme/code/claude-wrist/server.out.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/kingme/code/claude-wrist/server.err.log</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    </dict>
+</dict>
+</plist>

@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>claude-wrist — voice-driven Claude Code from Apple Watch</title>
+<style>
+  /* ─── Reset ─────────────────────────────────────────────────── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  /* ─── Design tokens ─────────────────────────────────────────── */
+  :root {
+    --bg:          #0e0e0f;
+    --bg-raised:   #161618;
+    --bg-border:   #252528;
+    --text:        #e8e8ea;
+    --text-muted:  #888890;
+    --text-faint:  #555558;
+    --accent:      #d4a84b;       /* warm amber — one accent, committed */
+    --accent-dim:  rgba(212,168,75,.12);
+    --mono:        "JetBrains Mono", "Fira Code", "Cascadia Code",
+                   ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --sans:        -apple-system, BlinkMacSystemFont, "Segoe UI",
+                   system-ui, sans-serif;
+    --max-w:       760px;
+    --col-gap:     2.5rem;
+  }
+
+  /* ─── Base typography ───────────────────────────────────────── */
+  html { font-size: 16px; -webkit-text-size-adjust: 100%; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 1rem;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ─── Layout ─────────────────────────────────────────────────── */
+  .page {
+    max-width: var(--max-w);
+    margin: 0 auto;
+    padding: 0 1.5rem;
+  }
+
+  /* ─── Header / nav strip ─────────────────────────────────────── */
+  .site-header {
+    border-bottom: 1px solid var(--bg-border);
+    padding: 1.1rem 0;
+    margin-bottom: 0;
+  }
+
+  .site-header .page {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .wordmark {
+    font-family: var(--mono);
+    font-size: .82rem;
+    color: var(--text-muted);
+    letter-spacing: .03em;
+  }
+
+  .wordmark strong {
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .badge {
+    font-family: var(--mono);
+    font-size: .72rem;
+    color: var(--text-faint);
+    border: 1px solid var(--bg-border);
+    border-radius: 3px;
+    padding: .15em .55em;
+    white-space: nowrap;
+  }
+
+  /* ─── Hero ───────────────────────────────────────────────────── */
+  .hero {
+    padding: 5rem 0 3.5rem;
+    border-bottom: 1px solid var(--bg-border);
+  }
+
+  .hero-eyebrow {
+    font-family: var(--mono);
+    font-size: .75rem;
+    color: var(--accent);
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    margin-bottom: 1.25rem;
+  }
+
+  .hero h1 {
+    font-size: clamp(2rem, 5vw, 2.9rem);
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -.025em;
+    color: var(--text);
+    text-wrap: balance;
+    margin-bottom: 1.25rem;
+  }
+
+  .hero h1 em {
+    font-style: normal;
+    color: var(--accent);
+  }
+
+  .hero-tagline {
+    font-size: 1.1rem;
+    color: var(--text-muted);
+    line-height: 1.65;
+    max-width: 560px;
+    text-wrap: pretty;
+    margin-bottom: 2rem;
+  }
+
+  .hero-creds {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .6rem;
+  }
+
+  .hero-cred {
+    font-family: var(--mono);
+    font-size: .75rem;
+    color: var(--text-faint);
+    border: 1px solid var(--bg-border);
+    border-radius: 3px;
+    padding: .25em .75em;
+    background: var(--bg-raised);
+  }
+
+  /* ─── Sections ───────────────────────────────────────────────── */
+  section {
+    padding: 3.5rem 0;
+    border-bottom: 1px solid var(--bg-border);
+  }
+
+  section:last-of-type { border-bottom: none; }
+
+  .section-label {
+    font-family: var(--mono);
+    font-size: .7rem;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--text-faint);
+    margin-bottom: 1.6rem;
+  }
+
+  h2 {
+    font-size: 1.35rem;
+    font-weight: 600;
+    letter-spacing: -.018em;
+    color: var(--text);
+    margin-bottom: 1rem;
+    line-height: 1.3;
+  }
+
+  p {
+    color: var(--text-muted);
+    text-wrap: pretty;
+    margin-bottom: 1rem;
+  }
+
+  p:last-child { margin-bottom: 0; }
+
+  /* ─── Flow diagram ───────────────────────────────────────────── */
+  .flow-wrap {
+    background: var(--bg-raised);
+    border: 1px solid var(--bg-border);
+    border-radius: 6px;
+    padding: 2.5rem 2rem;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .flow-wrap svg {
+    display: block;
+    margin: 0 auto;
+    max-width: 100%;
+  }
+
+  /* ─── Components table ───────────────────────────────────────── */
+  .comp-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: .9rem;
+    margin-top: 1.25rem;
+  }
+
+  .comp-table thead th {
+    text-align: left;
+    font-family: var(--mono);
+    font-size: .7rem;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--text-faint);
+    padding: .5rem .75rem .5rem 0;
+    border-bottom: 1px solid var(--bg-border);
+  }
+
+  .comp-table tbody td {
+    padding: .85rem .75rem .85rem 0;
+    border-bottom: 1px solid var(--bg-border);
+    vertical-align: top;
+    color: var(--text-muted);
+    line-height: 1.5;
+  }
+
+  .comp-table tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  .comp-table .file {
+    font-family: var(--mono);
+    font-size: .82rem;
+    color: var(--accent);
+    white-space: nowrap;
+  }
+
+  .comp-table .lines {
+    font-family: var(--mono);
+    font-size: .8rem;
+    color: var(--text-faint);
+    white-space: nowrap;
+  }
+
+  /* ─── Inline code ─────────────────────────────────────────────── */
+  code {
+    font-family: var(--mono);
+    font-size: .83em;
+    color: var(--accent);
+    background: var(--accent-dim);
+    border-radius: 3px;
+    padding: .1em .35em;
+  }
+
+  /* ─── Limitations list ───────────────────────────────────────── */
+  .limits-list {
+    list-style: none;
+    margin-top: 1.25rem;
+  }
+
+  .limits-list li {
+    display: flex;
+    gap: 1rem;
+    padding: .85rem 0;
+    border-bottom: 1px solid var(--bg-border);
+    color: var(--text-muted);
+    font-size: .95rem;
+    line-height: 1.55;
+  }
+
+  .limits-list li:last-child { border-bottom: none; }
+
+  .limits-list .bullet {
+    flex-shrink: 0;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text-faint);
+    margin-top: .55rem;
+  }
+
+  /* ─── Footer ─────────────────────────────────────────────────── */
+  .site-footer {
+    border-top: 1px solid var(--bg-border);
+    padding: 2rem 0;
+  }
+
+  .site-footer .page {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1rem;
+  }
+
+  .footer-copy {
+    font-size: .8rem;
+    color: var(--text-faint);
+    font-family: var(--mono);
+  }
+
+  .footer-link {
+    font-family: var(--mono);
+    font-size: .8rem;
+    color: var(--text-faint);
+    text-decoration: none;
+    border-bottom: 1px solid var(--bg-border);
+    transition: color .15s, border-color .15s;
+  }
+
+  .footer-link:hover {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+
+  /* ─── Responsive ─────────────────────────────────────────────── */
+  @media (max-width: 600px) {
+    .hero { padding: 3rem 0 2.5rem; }
+    section { padding: 2.5rem 0; }
+    .flow-wrap { padding: 1.5rem 1rem; }
+    .comp-table thead th:nth-child(3),
+    .comp-table tbody td:nth-child(3) { display: none; }
+  }
+
+  /* ─── Reduced motion ─────────────────────────────────────────── */
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ════════════════════════════════════════════════════════
+     Header
+════════════════════════════════════════════════════════ -->
+<header class="site-header">
+  <div class="page">
+    <span class="wordmark"><strong>claude-wrist</strong></span>
+    <span class="badge">MIT · v1</span>
+  </div>
+</header>
+
+<!-- ════════════════════════════════════════════════════════
+     Hero
+════════════════════════════════════════════════════════ -->
+<main>
+<div class="page">
+
+<section class="hero">
+  <div class="hero-eyebrow">Open source · MIT license</div>
+  <h1>Voice-driven <em>Claude Code</em><br>from your wrist.</h1>
+  <p class="hero-tagline">
+    Dictate to your Apple Watch. Get a Claude Code reply spoken back.
+    No native app, no Xcode, no Apple Developer account.
+    A Shortcut, a FastAPI server, and a subprocess — nothing more.
+  </p>
+  <div class="hero-creds">
+    <span class="hero-cred">Apple Watch Series 5+</span>
+    <span class="hero-cred">macOS · FastAPI · Python 3.12</span>
+    <span class="hero-cred">claude CLI · --continue</span>
+    <span class="hero-cred">$0/yr Apple fees</span>
+  </div>
+</section>
+
+<!-- ════════════════════════════════════════════════════════
+     Flow diagram
+════════════════════════════════════════════════════════ -->
+<section>
+  <div class="section-label">Architecture</div>
+  <h2>The round trip</h2>
+  <p>
+    Every request is a single HTTP POST over LAN. The Watch triggers the
+    Shortcut on the paired iPhone; the iPhone POSTs; the Mac invokes the
+    Claude CLI as a subprocess and returns JSON; the Shortcut speaks the reply.
+  </p>
+
+  <div class="flow-wrap">
+    <svg
+      viewBox="0 0 680 320"
+      width="680"
+      height="320"
+      role="img"
+      aria-label="Request flow diagram from Apple Watch through FastAPI server to Claude CLI and back"
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <defs>
+        <!-- Arrow marker -->
+        <marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="3.5" orient="auto">
+          <path d="M0,0 L0,7 L8,3.5 Z" fill="#555558"/>
+        </marker>
+        <marker id="arr-accent" markerWidth="8" markerHeight="8" refX="7" refY="3.5" orient="auto">
+          <path d="M0,0 L0,7 L8,3.5 Z" fill="#d4a84b"/>
+        </marker>
+      </defs>
+
+      <!-- ── Node backgrounds ──────────────────────────────── -->
+
+      <!-- Watch node -->
+      <rect x="12" y="110" width="108" height="100" rx="6"
+            fill="#161618" stroke="#252528" stroke-width="1"/>
+
+      <!-- Watch face icon (simplified circle + crown) -->
+      <rect x="46" y="120" width="40" height="48" rx="8"
+            fill="none" stroke="#d4a84b" stroke-width="1.5"/>
+      <rect x="60" y="116" width="12" height="8" rx="2"
+            fill="#d4a84b"/>
+      <circle cx="66" cy="144" r="6" fill="none" stroke="#555558" stroke-width="1"/>
+      <line x1="66" y1="138" x2="66" y2="144" stroke="#888890" stroke-width="1.2"/>
+      <line x1="66" y1="144" x2="70" y2="147" stroke="#888890" stroke-width="1.2"/>
+
+      <text x="66" y="182" text-anchor="middle"
+            font-family="JetBrains Mono,ui-monospace,monospace"
+            font-size="10" fill="#888890">Apple Watch</text>
+      <text x="66" y="196" text-anchor="middle"
+            font-family="JetBrains Mono,ui-monospace,monospace"
+            font-size="9" fill="#555558">Series 5+</text>
+
+      <!-- iPhone/Shortcut node -->
+      <rect x="176" y="90" width="120" height="140" rx="6"
+            fill="#161618" stroke="#252528" stroke-width="1"/>
+
+      <!-- Phone icon -->
+      <rect x="211" y="102" width="50" height="82" rx="6"
+            fill="none" stroke="#555558" stroke-width="1.5"/>
+      <rect x="222" y="99" width="28" height="7" rx="3"
+            fill="#252528"/>
+      <circle cx="236" cy="174" r="4" fill="none" stroke="#555558" stroke-width="1"/>
+      <!-- Shortcut icon squares -->
+      <rect x="220" y="115" width="16" height="16" rx="3" fill="#d4a84b" opacity=".7"/>
+      <rect x="240" y="115" width="16" height="16" rx="3" fill="#252528"/>
+      <rect x="220" y="135" width="16" height="16" rx="3" fill="#252528"/>
+      <rect x="240" y="135" width="16" height="16" rx="3" fill="#d4a84b" opacity=".4"/>
+
+      <text x="236" y="198" text-anchor="middle"
+            font-family="JetBrains Mono,ui-monospace,monospace"
+            font-size="10" fill="#888890">iPhone</text>
+      <text x="236" y="212" text-anchor="middle"
+            font-family="JetBrains Mono,ui-monospace,monospace"
+            font-size="9" fill="#555558">Shortcuts</text>
+
+      <!-- Server node -->
+      <rect x="358" y="90" width="140" height="140" rx="6"
+            fill="#161618" stroke="#252528" stroke-width="1"/>
+
+      <!-- Server rack icon -->
+      <rect x="388" y="108" width="80" height="14" rx="2" fill="#252528" stroke="#333336" stroke-width="1"/>
+      <rect x="388" y="126" width="80" height="14" rx="2" fill="#252528" stroke="#333336" stroke-width="1"/>
+      <rect x="388" y="144" width="80" height="14" rx="2" fill="#252528" stroke="#333336" stroke-width="1"/>
+      <circle cx="460" cy="115" r="3" fill="#d4a84b"/>
+      <circle cx="460" cy="133" r="3" fill="#555558"/>
+      <circle cx="460" cy="151" r="3" fill="#555558"/>
+
+      <text x="428" y="178" text-anchor="middle"
+            font-family="JetBrains Mono,ui-monospace,monospace"
+            font-size="10" fill="#888890">FastAPI</text>
+      <text x="428" y="192" text-anchor="middle"
+            font-family="JetBrains Mono,ui-monospace,monospace"
+            font-size="9" fill="#555558">server.py · :7861</text>
+      <text x="428" y="206" text-anchor="middle"
+            font-family="JetBrains Mono,ui-monospace,monospace"
+            font-size="9" fill="#555558">POST /ask</text>
+      <text x="428" y="220" text-anchor="middle"
+            font-family="JetBrains Mono,ui-monospace,monospace"
+            font-size="9" fill="#555558">KingMe · macOS</text>
+
+      <!-- Claude CLI node -->
+      <rect x="558" y="110" width="110" height="100" rx="6"
+            fill="#161618" stroke="#d4a84b" stroke-width="1" stroke-dasharray="4 2" opacity=".7"/>
+
+      <!-- Terminal icon -->
+      <rect x="577" y="122" width="70" height="44" rx="4"
+            fill="#0e0e0f" stroke="#252528" stroke-width="1"/>
+      <!-- cursor blink -->
+      <text x="584" y="138" font-family="JetBrains Mono,ui-monospace,monospace"
+            font-size="9" fill="#d4a84b">$ claude</text>
+      <text x="584" y="152" font-family="JetBrains Mono,ui-monospace,monospace"
+            font-size="9" fill="#555558">  -p --cont</text>
+      <rect x="584" y="155" width="5" height="9" rx="1" fill="#d4a84b" opacity=".8"/>
+
+      <text x="613" y="182" text-anchor="middle"
+            font-family="JetBrains Mono,ui-monospace,monospace"
+            font-size="10" fill="#888890">Claude CLI</text>
+      <text x="613" y="196" text-anchor="middle"
+            font-family="JetBrains Mono,ui-monospace,monospace"
+            font-size="9" fill="#555558">subprocess</text>
+
+      <!-- ── Arrows ─ forward path (top) ──────────────────── -->
+
+      <!-- Watch → iPhone: dictate -->
+      <line x1="121" y1="148" x2="174" y2="148"
+            stroke="#555558" stroke-width="1.2" marker-end="url(#arr)"/>
+      <text x="148" y="139" text-anchor="middle"
+            font-family="JetBrains Mono,ui-monospace,monospace"
+            font-size="9" fill="#555558">dictate</text>
+
+      <!-- iPhone → Server: HTTPS POST -->
+      <line x1="297" y1="140" x2="356" y2="140"
+            stroke="#d4a84b" stroke-width="1.5" marker-end="url(#arr-accent)"/>
+      <text x="327" y="131" text-anchor="middle"
+            font-family="JetBrains Mono,ui-monospace,monospace"
+            font-size="9" fill="#d4a84b">HTTPS POST</text>
+      <text x="327" y="143" text-anchor="middle"
+            font-family="JetBrains Mono,ui-monospace,monospace"
+            font-size="9" fill="#555558">LAN</text>
+
+      <!-- Server → Claude: subprocess -->
+      <line x1="499" y1="140" x2="556" y2="140"
+            stroke="#555558" stroke-width="1.2" marker-end="url(#arr)"/>
+      <text x="528" y="131" text-anchor="middle"
+            font-family="JetBrains Mono,ui-monospace,monospace"
+            font-size="9" fill="#555558">exec</text>
+
+      <!-- ── Arrows ─ return path (bottom) ─────────────────── -->
+
+      <!-- Claude → Server: stdout -->
+      <line x1="556" y1="175" x2="499" y2="175"
+            stroke="#555558" stroke-width="1.2" marker-end="url(#arr)"/>
+      <text x="527" y="191" text-anchor="middle"
+            font-family="JetBrains Mono,ui-monospace,monospace"
+            font-size="9" fill="#555558">stdout</text>
+
+      <!-- Server → iPhone: JSON reply -->
+      <line x1="357" y1="175" x2="297" y2="175"
+            stroke="#d4a84b" stroke-width="1.5" marker-end="url(#arr-accent)"/>
+      <text x="327" y="191" text-anchor="middle"
+            font-family="JetBrains Mono,ui-monospace,monospace"
+            font-size="9" fill="#d4a84b">JSON reply</text>
+
+      <!-- iPhone → Watch: Speak Text -->
+      <line x1="175" y1="175" x2="122" y2="175"
+            stroke="#555558" stroke-width="1.2" marker-end="url(#arr)"/>
+      <text x="148" y="192" text-anchor="middle"
+            font-family="JetBrains Mono,ui-monospace,monospace"
+            font-size="9" fill="#555558">Speak Text</text>
+
+      <!-- ── Path labels ────────────────────────────────────── -->
+      <text x="340" y="38" text-anchor="middle"
+            font-family="-apple-system,BlinkMacSystemFont,system-ui,sans-serif"
+            font-size="11" fill="#555558" letter-spacing=".06em">REQUEST</text>
+      <line x1="140" y1="42" x2="290" y2="42"
+            stroke="#555558" stroke-width=".6" stroke-dasharray="3 2"/>
+      <line x1="390" y1="42" x2="540" y2="42"
+            stroke="#555558" stroke-width=".6" stroke-dasharray="3 2"/>
+
+      <text x="340" y="280" text-anchor="middle"
+            font-family="-apple-system,BlinkMacSystemFont,system-ui,sans-serif"
+            font-size="11" fill="#555558" letter-spacing=".06em">RESPONSE</text>
+      <line x1="140" y1="275" x2="290" y2="275"
+            stroke="#d4a84b" stroke-width=".6" stroke-dasharray="3 2" opacity=".4"/>
+      <line x1="390" y1="275" x2="540" y2="275"
+            stroke="#d4a84b" stroke-width=".6" stroke-dasharray="3 2" opacity=".4"/>
+
+      <!-- Auth note -->
+      <text x="428" y="56" text-anchor="middle"
+            font-family="JetBrains Mono,ui-monospace,monospace"
+            font-size="9" fill="#555558">Authorization: Bearer &lt;token&gt;</text>
+    </svg>
+  </div>
+</section>
+
+<!-- ════════════════════════════════════════════════════════
+     Components table
+════════════════════════════════════════════════════════ -->
+<section>
+  <div class="section-label">Components</div>
+  <h2>What ships in this repo</h2>
+  <p>
+    The entire system is three files and a shell helper.
+    No build step, no Node.js, no framework other than FastAPI.
+  </p>
+
+  <table class="comp-table">
+    <thead>
+      <tr>
+        <th>File</th>
+        <th>Purpose</th>
+        <th>~Lines</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="file">server.py</td>
+        <td>
+          FastAPI app. Receives <code>POST /ask</code>, authenticates the
+          bearer token, shells out to <code>claude -p --continue</code>,
+          returns <code>{"reply": "…", "duration_s": 4.1}</code>.
+          Binds <code>0.0.0.0:7861</code>.
+        </td>
+        <td class="lines">~80</td>
+      </tr>
+      <tr>
+        <td class="file">com.kingme.<wbr>claude-wrist.plist</td>
+        <td>
+          launchd <code>LaunchAgent</code> plist. Keeps <code>server.py</code>
+          alive across reboots with <code>KeepAlive</code>. Redirects stdout/stderr
+          to dated log files. Zero interaction required after first load.
+        </td>
+        <td class="lines">~25</td>
+      </tr>
+      <tr>
+        <td class="file">Shortcut<br><span style="color:var(--text-faint);font-size:.78em">(via iPhone)</span></td>
+        <td>
+          Apple Shortcut installed on iPhone, triggered from Apple Watch.
+          Steps: Dictate Text → Set variable → Get Contents of URL (POST)
+          → Set variable → Speak Text. No code, just Shortcuts actions.
+        </td>
+        <td class="lines">n/a</td>
+      </tr>
+      <tr>
+        <td class="file">install.sh</td>
+        <td>
+          Copies the plist to <code>~/Library/LaunchAgents/</code>,
+          loads it via <code>launchctl</code>, writes the bearer token
+          to <code>~/.claude-wrist.env</code>. Run once.
+        </td>
+        <td class="lines">~40</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ════════════════════════════════════════════════════════
+     Why this exists
+════════════════════════════════════════════════════════ -->
+<section>
+  <div class="section-label">Motivation</div>
+  <h2>Why this exists</h2>
+
+  <p>
+    Getting a native watchOS app onto an Apple Watch without a paid Apple Developer
+    account ($99/yr) requires either AltStore (whose watchOS extension support
+    remains broken as of 2026) or a provisioning workaround that Apple closes
+    with each OS update. The native route is a moving target that costs money.
+  </p>
+  <p>
+    Apple Shortcuts, by contrast, runs on every Watch that can trigger a Shortcut —
+    which is most of them, including Series 5 running watchOS 10.
+    The Shortcut lives on the paired iPhone and surfaces on the Watch face.
+    It makes an HTTPS call, same as any workflow automation. No Developer account,
+    no entitlements, no review.
+  </p>
+  <p>
+    For me specifically: mobility limits make typing slow and unreliable. Speaking
+    a prompt from my wrist and hearing the reply hands-free is a real autonomy gain —
+    not a gimmick. This is the actual interface I use to talk to Claude Code while
+    moving around.
+  </p>
+
+  <div style="margin-top:2rem;">
+    <div class="section-label" style="margin-bottom:1rem;">v1 limitations — honest</div>
+    <ul class="limits-list">
+      <li>
+        <span class="bullet"></span>
+        <span>
+          <strong style="color:var(--text)">No streaming.</strong>
+          The server waits for <code>claude</code> to exit before returning.
+          Long replies (30 s+) feel slow. The Watch just waits.
+        </span>
+      </li>
+      <li>
+        <span class="bullet"></span>
+        <span>
+          <strong style="color:var(--text)">No permission UI.</strong>
+          Claude Code's interactive approval prompts block the subprocess.
+          Workaround: pre-allow safe tools in <code>~/.claude/settings.json</code>.
+          A voice-permission path is deferred to a future version.
+        </span>
+      </li>
+      <li>
+        <span class="bullet"></span>
+        <span>
+          <strong style="color:var(--text)">LAN only.</strong>
+          Watch and Mac must be on the same Wi-Fi network.
+          No TLS in v1 — acceptable for a home LAN boundary;
+          add a self-signed cert if that changes.
+        </span>
+      </li>
+      <li>
+        <span class="bullet"></span>
+        <span>
+          <strong style="color:var(--text)">Single concurrent request.</strong>
+          No queue. Parallel Watch taps race. Fine for solo use.
+        </span>
+      </li>
+      <li>
+        <span class="bullet"></span>
+        <span>
+          <strong style="color:var(--text)">Series 5 longevity.</strong>
+          Apple Watch Series 5 is near the watchOS support floor.
+          Expect it to be dropped within ~12 months of this writing.
+        </span>
+      </li>
+    </ul>
+  </div>
+</section>
+
+</div><!-- /.page -->
+</main>
+
+<!-- ════════════════════════════════════════════════════════
+     Footer
+════════════════════════════════════════════════════════ -->
+<footer class="site-footer">
+  <div class="page">
+    <span class="footer-copy">© Xavier Jones 2026 · OKSIA</span>
+    <a
+      class="footer-link"
+      href="https://github.com/xj85770/claude-wrist"
+      rel="noopener noreferrer"
+    >github.com/xj85770/claude-wrist ↗</a>
+  </div>
+</footer>
+
+</body>
+</html>
